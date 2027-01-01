@@ -104,6 +104,10 @@ void ss22_out_poll(uint16_t outs)
         if (dbg) fprintf(stderr, "[OUT] f%u %s\n", rr_frame, b);
         send_all(b);
     }
+    if (!strcmp(rom, "timecris") && (diff & g_ss22_game->recoil_mask)) {
+        char b[48]; snprintf(b, sizeof b, "P1_CtmRecoil = %d\r", (outs & g_ss22_game->recoil_mask) != 0);
+        send_all(b);
+    }
     const uint16_t rising = (uint16_t)(diff & outs & g_ss22_game->recoil_mask);
     if (rising && dbg) fprintf(stderr, "[OUT] f%u recoil: pad rumble %s\n", (unsigned)rr_frame, rumble_on && ss22_input_pad_rumble() ? "sent" : "OFF");
     if (rising && rumble_on) ss22_input_rumble(0xC000, 0xFFFF, 90);              /* the gun / handle solenoid fired: a short, hard kick */
