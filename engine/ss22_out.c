@@ -137,6 +137,7 @@ void ss22_out_poll(uint16_t outs)
 
 void ss22_out_close(void)
 {
+    send_all("mame_stop = 1\r");                            /* Hook of the Reaper closes the gun's port on it */
     for (int i = 0; i < MAX_CLIENTS; i++) if (clients[i] != OUT_BAD) { out_close(clients[i]); clients[i] = OUT_BAD; }
     if (lsock != OUT_BAD) { out_close(lsock); lsock = OUT_BAD; }
 }

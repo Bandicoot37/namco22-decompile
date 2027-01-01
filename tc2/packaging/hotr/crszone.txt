@@ -11,4 +11,4 @@ P1
 [Signals]
 :gun_recoil
 *P1
->Recoil_R2S
+>Recoil
