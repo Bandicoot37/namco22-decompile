@@ -215,6 +215,8 @@ void tc2_out_poll(uint16_t outs)
     const int rec = (outs & 1) && (!tc2_game.recoil_hold || (tc2_inputs & 0x0010));
     if (!have_prev || rec != prev_rec) {
         pub("gun_recoil", rec);
+        const char *player = getenv("TC2_OUT_PLAYER");
+        pub(player && !strcmp(player, "2") ? "P2_CtmRecoil" : "P1_CtmRecoil", rec);
         if (have_prev && rec && tc2_out_rumble) ss22_input_rumble(0xC000, 0xFFFF, 90);   /* a short, hard kick */
     }
     if (tc2_game.recoil_hold && rec && tc2_out_rumble) {     /* a machine gun: keep the pad shaking while it fires */
