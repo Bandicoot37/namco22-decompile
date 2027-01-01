@@ -211,6 +211,7 @@ static int out_player(void)
 static const gun_state_addr tc2_state = { 0x2CE7B7, 0x2CE8AF, 0x2F43FF, 0x2F4401 };
 static const gun_state_addr csz_state = { 0x3BAB5B, 0x3BAB63, 0x54984B, 0x549847 };
 static gun_state_cache state_cache;
+static gun_pulse csz_pulse;
 
 /* once a frame, from the game loop: queue what changed (no socket here) */
 void tc2_out_poll(uint16_t outs)
@@ -227,7 +228,16 @@ void tc2_out_poll(uint16_t outs)
      * (GitHub #59: the recoil went off on the pedal alone) -- so its recoil is bit 0 AND the trigger held */
     static int prev_rec;
     extern uint16_t tc2_inputs;
-    const int rec = (outs & 1) && (!tc2_game.recoil_hold || (tc2_inputs & 0x0010));
+    const int crz = !strcmp(tc2_game.mame_set, "crszone");
+    const int gun_game = crz || !strcmp(tc2_game.mame_set, "timecrs2");
+    int shot = 0;
+    if (gun_game) {
+        extern uint8_t tc2_ram[]; extern uint32_t rr_frame;
+        pthread_mutex_lock(&qm); if (resend_state || !have_prev) state_cache.valid = 0; resend_state = 0; pthread_mutex_unlock(&qm);
+        if (rr_frame > 600) shot = gun_state_out(&state_cache, tc2_ram, crz ? &csz_state : &tc2_state, out_player(), pub);
+    }
+    /* Crisis Zone: bit 0 stays on as long as the player is out of cover, so its recoil is one pulse per round fired */
+    const int rec = crz ? gun_pulse_step(&csz_pulse, shot) : ((outs & 1) && (!tc2_game.recoil_hold || (tc2_inputs & 0x0010)));
     if (!have_prev || rec != prev_rec) {
         pub("gun_recoil", rec);
         pub(out_player() == 2 ? "P2_CtmRecoil" : "P1_CtmRecoil", rec);
@@ -237,13 +247,7 @@ void tc2_out_poll(uint16_t outs)
         static unsigned n; if (++n % 5 == 0) ss22_input_rumble(0x9000, 0xD000, 110);
     }
     prev_rec = rec;
-    const int crz = !strcmp(tc2_game.mame_set, "crszone");
-    if (crz || !strcmp(tc2_game.mame_set, "timecrs2")) {
-        alien_gun_recoil(rec != 0);
-        extern uint8_t tc2_ram[]; extern uint32_t rr_frame;
-        pthread_mutex_lock(&qm); if (resend_state || !have_prev) state_cache.valid = 0; resend_state = 0; pthread_mutex_unlock(&qm);
-        if (rr_frame > 600) gun_state_out(&state_cache, tc2_ram, crz ? &csz_state : &tc2_state, out_player(), pub);
-    }
+    if (gun_game) alien_gun_recoil(rec != 0);
     prev = outs; prev_leds = leds; prev_aout = aout; have_prev = 1;
 }
 
