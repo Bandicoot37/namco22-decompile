@@ -56,7 +56,7 @@ x86_64-w64-mingw32-strip "$REL/TimeCrisis2.exe"
 [ -d packaging/hotr ] && mkdir -p "$REL/hotr" && cp packaging/hotr/* "$REL/hotr/"     # Hook of the Reaper game files (GitHub #48)
 [ -f LICENSE ] && cp LICENSE "$REL/LICENSE.txt"
 bad=$(x86_64-w64-mingw32-objdump -p "$REL/TimeCrisis2.exe" | awk '/DLL Name/ {print $3}' |
-      grep -viE '^(kernel32|user32|gdi32|opengl32|advapi32|shell32|ole32|oleaut32|imm32|setupapi|version|winmm|dinput8|ws2_32|api-ms-win-crt-.*)\.dll$' || true)
+      grep -viE '^(kernel32|user32|gdi32|opengl32|advapi32|shell32|ole32|oleaut32|imm32|setupapi|version|winmm|dinput8|ws2_32|msvcrt|api-ms-win-crt-.*)\.dll$' || true)
 [ -z "$bad" ] || { echo "TimeCrisis2.exe needs DLLs Windows does not ship: $bad"; exit 1; }
 (cd "$TOP" && python3 -c "import shutil; shutil.make_archive('windows-release', 'zip', '.', 'windows-release')")
 echo "Done:  windows-release/  and  windows-release.zip"
