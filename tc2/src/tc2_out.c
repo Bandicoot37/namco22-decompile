@@ -45,6 +45,8 @@ typedef int out_sock;
 #include "eng/ss22_input.h"
 #include <stdbool.h>
 #include "tc2_game.h"
+#include "../../engine/alien_gun.h"
+#include "../../engine/gun_state_out.h"
 
 #define MAX_CLIENTS 4
 int tc2_out_net = 1, tc2_out_rumble = 1, tc2_out_lamps = 0;   /* Display > Recoil outputs / Pad rumble on recoil / Lamp outputs */
@@ -59,6 +61,7 @@ static char rom[32];
 static char q[QN][48]; static int qhead, qtail;                 /* qhead: next to write (game loop), qtail: next to send (thread) */
 static pthread_mutex_t qm = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t qc = PTHREAD_COND_INITIALIZER;
+static int resend_state;                                /* set by the sender thread on a new listener (under qm) */
 static int want_net, quit_req, thread_up, open_failed;   /* open_failed: the port was taken -- retried only when the menu turns it on again */
 static pthread_t thr;
 
@@ -144,6 +147,7 @@ static void *sender(void *arg)
             char b[64]; snprintf(b, sizeof b, "mame_start = %s\r", rom);
             if (send(c, b, (int)strlen(b), SEND_FLAGS) < 0) { out_close(c); continue; }
             clients[slot] = c;
+            pthread_mutex_lock(&qm); resend_state = 1; pthread_mutex_unlock(&qm);
         }
         for (int i = 0; i < nb; i++) send_all(batch[i]);
         if (quit) { net_close(); return NULL; }
@@ -197,6 +201,17 @@ static void pub(const char *name, int v)
     if (tc2_out_net) queue_line(b);
 }
 
+/* TC2_OUT_PLAYER still wins; else the gun chosen in the Aliens Gun menu */
+static int out_player(void)
+{
+    const char *e = getenv("TC2_OUT_PLAYER");
+    return e && *e ? (*e == '2' ? 2 : 1) : alien_gun_player();
+}
+/* main RAM (MAME's addresses): credits, game status, ammo, life */
+static const gun_state_addr tc2_state = { 0x2CE7B7, 0x2CE8AF, 0x2F43FF, 0x2F4401 };
+static const gun_state_addr csz_state = { 0x3BAB5B, 0x3BAB63, 0x54984B, 0x549847 };
+static gun_state_cache state_cache;
+
 /* once a frame, from the game loop: queue what changed (no socket here) */
 void tc2_out_poll(uint16_t outs)
 {
@@ -215,14 +230,20 @@ void tc2_out_poll(uint16_t outs)
     const int rec = (outs & 1) && (!tc2_game.recoil_hold || (tc2_inputs & 0x0010));
     if (!have_prev || rec != prev_rec) {
         pub("gun_recoil", rec);
-        const char *player = getenv("TC2_OUT_PLAYER");
-        pub(player && !strcmp(player, "2") ? "P2_CtmRecoil" : "P1_CtmRecoil", rec);
+        pub(out_player() == 2 ? "P2_CtmRecoil" : "P1_CtmRecoil", rec);
         if (have_prev && rec && tc2_out_rumble) ss22_input_rumble(0xC000, 0xFFFF, 90);   /* a short, hard kick */
     }
     if (tc2_game.recoil_hold && rec && tc2_out_rumble) {     /* a machine gun: keep the pad shaking while it fires */
         static unsigned n; if (++n % 5 == 0) ss22_input_rumble(0x9000, 0xD000, 110);
     }
     prev_rec = rec;
+    const int crz = !strcmp(tc2_game.mame_set, "crszone");
+    if (crz || !strcmp(tc2_game.mame_set, "timecrs2")) {
+        alien_gun_recoil(rec != 0);
+        extern uint8_t tc2_ram[]; extern uint32_t rr_frame;
+        pthread_mutex_lock(&qm); if (resend_state || !have_prev) state_cache.valid = 0; resend_state = 0; pthread_mutex_unlock(&qm);
+        if (rr_frame > 600) gun_state_out(&state_cache, tc2_ram, crz ? &csz_state : &tc2_state, out_player(), pub);
+    }
     prev = outs; prev_leds = leds; prev_aout = aout; have_prev = 1;
 }
 

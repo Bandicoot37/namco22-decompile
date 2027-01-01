@@ -14,6 +14,8 @@
 #include "eng_rawptr.h"
 #include "ss22_host.h"
 #include "tc2_game.h"
+#include "../../../engine/alien_gun.h"
+extern const ss22_input_game tc2_input_game;
 
 #define PAD_DEADZONE   4000     /* of 32767: an Xbox pad rests near 3000. 8000 left a quarter of the stick dead, and with the curve below the steering
                                 * all came in the stick's outer half -- easing off a turn dropped it back towards the centre */
@@ -242,7 +244,7 @@ static void pad_scan(void)
         }
 
     for (int j = 0, n = SDL_NumJoysticks(); j < n; j++) {
-        if (!SDL_IsGameController(j)) continue;
+        if (!SDL_IsGameController(j) || (game == &tc2_input_game && alien_gun_is_ours(j))) continue;
         const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(j);
         if (pad_find(id) >= 0) continue;
         int slot = -1;
@@ -264,7 +266,7 @@ static void raw_scan(void)
         }
 
     for (int j = 0, n = SDL_NumJoysticks(); j < n; j++) {
-        if (SDL_IsGameController(j)) continue;
+        if (SDL_IsGameController(j) || (game == &tc2_input_game && alien_gun_is_ours(j))) continue;
         const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(j);
         if (raw_find(id) >= 0) continue;
         int slot = -1;
@@ -662,6 +664,7 @@ void ss22_input_init(const ss22_input_game *g)
     { void tc2_picture_load(void); tc2_picture_load(); }
     { void tc2_out_load(void); tc2_out_load(); }                         /* Display > Recoil outputs / Pad rumble on recoil (src/tc2_out.c) */                 /* Display > Arcade gamma / Gamma / Brightness (src/tc2_render.c) */                 /* Display > Depth: exact (default) or the arcade's sorting */
     SDL_GameControllerAddMappingsFromFile("gamecontrollerdb.txt");
+    if (g == &tc2_input_game) alien_gun_init();     /* Time Crisis 2 / Crisis Zone only: not the fishing rod or the bike */
     pad_scan();
     raw_scan();
 }
@@ -669,9 +672,9 @@ void ss22_input_init(const ss22_input_game *g)
 void ss22_input_event(const SDL_Event *e)
 {
     if (e->type == SDL_JOYDEVICEADDED || e->type == SDL_CONTROLLERDEVICEADDED) {
-        pad_scan(); raw_scan();
+        pad_scan(); raw_scan(); alien_gun_scan();
     } else if (e->type == SDL_JOYDEVICEREMOVED || e->type == SDL_CONTROLLERDEVICEREMOVED) {
-        pad_scan(); raw_scan();
+        pad_scan(); raw_scan(); alien_gun_scan();
         memset(&gas_cal, 0, sizeof gas_cal); memset(&brake_cal, 0, sizeof brake_cal);
     }
 
@@ -840,6 +843,7 @@ static void aim_update(const uint8_t *k)
         aim_on = have && inside;                        /* the pointer left the picture: the gun is off-screen (a reload shot) */
         if (have) { aim_x = clamp01(0.5f + (px - 0.5f) * mouse_speed / 100.0f); aim_y = clamp01(0.5f + (py - 0.5f) * mouse_speed / 100.0f); }
     } else if (aim_src == 0) aim_on = false;
+    { float gx, gy; bool on; if (alien_gun_aim(&gx, &gy, &on)) { aim_x = gx; aim_y = gy; aim_on = on; aim_src = 2; } }   /* the Aliens gun is absolute: it wins */
     if ((mb_now & SDL_BUTTON_X1MASK) || k[SDL_SCANCODE_R]) aim_on = false;     /* an "aim off-screen" button / key (a reload without moving the gun) */
     g_ss22_gun_off = !aim_on;
     g_ss22_gun_x = (uint16_t)(TC2_GUN_X0 + aim_x * TC2_GUN_XW);   /* TIME CRISIS 2's port ranges (src/eng/ss22_board.h; TC1's were 68+626 / 43+241) */
@@ -861,7 +865,7 @@ void ss22_input_update(void)
 
     for (int a = 0; a < game->n; a++) {
         const ss22_action *ac = &game->actions[a];
-        const bool held = key_held(k, a) || raw_button_held(a) || (ac->mouse && (mb & ac->mouse));
+        const bool held = key_held(k, a) || raw_button_held(a) || (ac->mouse && (mb & ac->mouse)) || (game == &tc2_input_game && alien_gun_held(ac->key));
         if (ac->bit && ac->bit == game->test_bit) {
             if (held && !test_prev[a]) { test_latch = !test_latch; fprintf(stderr, "[INPUT] test switch %s\n", test_latch ? "ON" : "OFF"); }
             test_prev[a] = held;
@@ -982,6 +986,7 @@ void ss22_input_update(void)
 
 void ss22_input_neutral(void)
 {
+    alien_gun_recoil(false);                                 /* the game pauses: release the solenoid */
     swallow_arm = true;                                      /* the buttons held when the menu closes are ignored until released */
     const unsigned centre = (unsigned)((game->wheel_min + game->wheel_max) / 2);
     wheel = centre; pedal[0] = pedal[1] = 0;

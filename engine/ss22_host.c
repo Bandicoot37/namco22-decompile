@@ -28,6 +28,7 @@
 #include "tex_bake.h"
 #include "ss22_host.h"
 #include "eng_ffb.h"
+#include "alien_gun.h"
 #include "gl_warn.h"
 
 
@@ -84,6 +85,7 @@ bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <
     SDL_SetWindowMinimumSize(win, 320, 240);
     game->input_init();                            /* after the cfg: the key bindings */
     eng_ui_add_page(game->input_page());
+    if (alien_gun_page()) eng_ui_add_page(alien_gun_page());
     if (game->extra_page) eng_ui_add_page(game->extra_page());
     if (!eng_ui_init(win, game->title)) fprintf(stderr, "[HOST] menu: Nuklear init failed\n");
     else if (eng_pad_present()) eng_ui_set_hint(ENG_PAD_MENU_HINT, 60 * 8);         /* a pad has no Esc: say how to reach the menu */

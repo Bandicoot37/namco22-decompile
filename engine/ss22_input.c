@@ -10,6 +10,7 @@
 #include "ss22_board.h"
 #include "ss22_gl.h"
 #include "eng_display.h"
+#include "alien_gun.h"
 
 #define PAD_DEADZONE   4000     /* of 32767: an Xbox pad rests near 3000. 8000 left a quarter of the stick dead, and with the curve below the steering
                                 * all came in the stick's outer half -- easing off a turn dropped it back towards the centre */
@@ -250,7 +251,7 @@ static void pad_scan(void)
         }
 
     for (int j = 0, n = SDL_NumJoysticks(); j < n; j++) {
-        if (!SDL_IsGameController(j)) continue;
+        if (!SDL_IsGameController(j) || (game->light_gun && alien_gun_is_ours(j))) continue;
         const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(j);
         if (pad_find(id) >= 0) continue;
         int slot = -1;
@@ -272,7 +273,7 @@ static void raw_scan(void)
         }
 
     for (int j = 0, n = SDL_NumJoysticks(); j < n; j++) {
-        if (SDL_IsGameController(j)) continue;
+        if (SDL_IsGameController(j) || (game->light_gun && alien_gun_is_ours(j))) continue;
         const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(j);
         if (raw_find(id) >= 0) continue;
         int slot = -1;
@@ -801,6 +802,7 @@ void ss22_input_init(const ss22_input_game *g)
         gun_flash_on = eng_cfg_int("gun_flash", 1) != 0;
         if (getenv("ENG_GUN_FLASH")) gun_flash_on = atoi(getenv("ENG_GUN_FLASH")) != 0;   /* tests: without touching the cfg */
         ss22_gl_set_gun_flash(gun_flash_on);
+        alien_gun_init();
         aim_speed = eng_cfg_int("aim_speed", 100);
         if (aim_speed < 25) aim_speed = 25;
         if (aim_speed > 300) aim_speed = 300;
@@ -820,9 +822,9 @@ void ss22_input_event(const SDL_Event *e)
     if (game && game->tank) ts_event(e);
     if (e->type == SDL_MOUSEMOTION && game && game->trackball && SDL_GetRelativeMouseMode()) { tb_mx += e->motion.xrel; tb_my += e->motion.yrel; }
     if (e->type == SDL_JOYDEVICEADDED || e->type == SDL_CONTROLLERDEVICEADDED) {
-        pad_scan(); raw_scan();
+        pad_scan(); raw_scan(); alien_gun_scan();
     } else if (e->type == SDL_JOYDEVICEREMOVED || e->type == SDL_CONTROLLERDEVICEREMOVED) {
-        pad_scan(); raw_scan();
+        pad_scan(); raw_scan(); alien_gun_scan();
         memset(&gas_cal, 0, sizeof gas_cal); memset(&brake_cal, 0, sizeof brake_cal);
     }
 
@@ -1058,6 +1060,7 @@ static void aim_update(const uint8_t *k)
         aim_on = have && inside;                        /* the pointer left the picture: the gun is off-screen (a reload shot) */
         if (have) { aim_x = clamp01(px); aim_y = clamp01(py); }
     } else if (aim_src == 0) aim_on = false;
+    { float gx, gy; bool on; if (alien_gun_aim(&gx, &gy, &on)) { aim_x = gx; aim_y = gy; aim_on = on; aim_src = 2; } }   /* the Aliens gun is absolute: it wins */
     if ((mb_now & SDL_BUTTON_X1MASK) || k[SDL_SCANCODE_R]) aim_on = false;     /* an "aim off-screen" button / key (a reload without moving the gun) */
     g_ss22_gun_off = !aim_on;
     g_ss22_gun_x = (uint16_t)(68 + aim_x * 626);        /* the cabinet's port ranges (engine/ss22_board.h) */
@@ -1160,7 +1163,8 @@ void ss22_input_update(void)
 
     for (int a = 0; a < game->n; a++) {
         const ss22_action *ac = &game->actions[a];
-        const bool held = key_held(k, a) || raw_button_held(a) || (ac->mouse && (mb & ac->mouse));
+        const bool held = key_held(k, a) || raw_button_held(a) || (ac->mouse && (mb & ac->mouse))
+                          || (game->light_gun && alien_gun_held(ac->key));
         if (ac->bit && ac->bit == game->test_bit) {
             if (held && !test_prev[a]) { test_latch = !test_latch; fprintf(stderr, "[INPUT] test switch %s\n", test_latch ? "ON" : "OFF"); }
             test_prev[a] = held;
@@ -1342,6 +1346,7 @@ void ss22_input_update(void)
 void ss22_input_neutral(void)
 {
     if (game && game->trackball && SDL_GetRelativeMouseMode()) SDL_SetRelativeMouseMode(SDL_FALSE);   /* the menu / the pause: the pointer is the player's again */
+    alien_gun_recoil(false);                                 /* the game pauses: release the solenoid */
     swallow_arm = true;                                      /* the buttons held when the menu closes are ignored until released */
     const unsigned centre = (unsigned)((game->wheel_min + game->wheel_max) / 2);
     wheel = centre; pedal[0] = game->pedal_rest[0]; pedal[1] = game->pedal_rest[1];

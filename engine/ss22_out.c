@@ -28,6 +28,8 @@ typedef int out_sock;
 #include "ss22_game.h"
 #include "ss22_input.h"
 #include "ss22_out.h"
+#include "alien_gun.h"
+#include "gun_state_out.h"
 #include "lift_cpu.h"                                    /* rr_frame, for the SS22_OUTDBG log */
 
 #define MAX_CLIENTS 4
@@ -81,6 +83,16 @@ static void send_all(const char *s)
     }
 }
 
+static void pub(const char *name, int v)
+{
+    char b[48]; snprintf(b, sizeof b, "%s = %d\r", name, v);
+    if (dbg) fprintf(stderr, "[OUT] f%u %s\n", rr_frame, b);
+    send_all(b);
+}
+/* Time Crisis: work RAM (68K 0xE00000) -- credits 0xE0D2A1, game status 0xE01772, ammo 0xE00793, life 0xE00791 */
+static const gun_state_addr tc_state = { 0xD2A1, 0x1772, 0x0793, 0x0791 };
+static gun_state_cache tc_cache;
+
 void ss22_out_poll(uint16_t outs)
 {
     if (!inited) init();
@@ -94,7 +106,13 @@ void ss22_out_poll(uint16_t outs)
             char b[64]; snprintf(b, sizeof b, "mame_start = %s\r", rom);
             if (send(c, b, (int)strlen(b), SEND_FLAGS) < 0) { out_close(c); continue; }
             clients[slot] = c;
+            tc_cache.valid = 0;                              /* a new listener: send the whole state again */
         }
+    }
+    const int timecris = !strcmp(rom, "timecris");
+    if (timecris) {
+        alien_gun_recoil((outs & g_ss22_game->recoil_mask) != 0);
+        if (rr_frame > 600) gun_state_out(&tc_cache, g_ss22.wram, &tc_state, alien_gun_player(), pub);   /* not during the boot RAM test */
     }
     const uint16_t diff = (uint16_t)(outs ^ prev);
     if (!diff) return;
@@ -104,10 +122,8 @@ void ss22_out_poll(uint16_t outs)
         if (dbg) fprintf(stderr, "[OUT] f%u %s\n", rr_frame, b);
         send_all(b);
     }
-    if (!strcmp(rom, "timecris") && (diff & g_ss22_game->recoil_mask)) {
-        char b[48]; snprintf(b, sizeof b, "P1_CtmRecoil = %d\r", (outs & g_ss22_game->recoil_mask) != 0);
-        send_all(b);
-    }
+    if (timecris && (diff & g_ss22_game->recoil_mask))
+        pub(alien_gun_player() == 2 ? "P2_CtmRecoil" : "P1_CtmRecoil", (outs & g_ss22_game->recoil_mask) != 0);
     const uint16_t rising = (uint16_t)(diff & outs & g_ss22_game->recoil_mask);
     if (rising && dbg) fprintf(stderr, "[OUT] f%u recoil: pad rumble %s\n", (unsigned)rr_frame, rumble_on && ss22_input_pad_rumble() ? "sent" : "OFF");
     if (rising && rumble_on) ss22_input_rumble(0xC000, 0xFFFF, 90);              /* the gun / handle solenoid fired: a short, hard kick */

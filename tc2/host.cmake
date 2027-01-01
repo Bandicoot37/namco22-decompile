@@ -8,4 +8,5 @@ foreach(f src/tc2_cpu.c src/tc2_mem.c src/tc2_ctl.c src/tc2_chips.c src/tc2_scre
           src/eng/romzip.c src/eng/c352.c src/tc2_link.c src/eng/net.c src/eng/net_host.c src/eng/eng_net_ui.c src/eng/eng_rawptr.c src/tc2_subs.c)
   list(APPEND TC2_HOST_SRC ${TC2_HOST_DIR}/${f})
 endforeach()
+list(APPEND TC2_HOST_SRC ${TC2_HOST_DIR}/../engine/alien_gun.c)   # the Aliens guns (shared with Time Crisis)
 set(TC2_HOST_INCLUDE ${TC2_HOST_DIR}/include ${TC2_HOST_DIR}/src ${TC2_HOST_DIR}/src/eng)

@@ -12,6 +12,7 @@
  * THE PICTURE is drawn on the GPU (src/tc2_gl.c) at the internal resolution Display > Resolution chooses (640 x 480 times 1..4); with no
  * GLSL 1.30 (or TC2_GPU=0) the software picture (src/tc2_render.c) is shown instead.
  */
+#include "../../engine/alien_gun.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -239,6 +240,7 @@ int tc2_window_open(int scale, int fullscreen)
     ss22_input_init(tc2_game.controls == TC2_CTL_BIKE ? &mx_input_game : tc2_game.io_asca3 ? &ak_input_game : &tc2_input_game);   /* the controls (keys, mouse, light gun / rod, pads) and the menu's Controls page */
     eng_rawptr_attach(win);                              /* the gun on its own device: Windows raw input to this window (src/eng/eng_rawptr.c) */
     eng_ui_add_page(ss22_input_page());
+    if (alien_gun_page()) eng_ui_add_page(alien_gun_page());
     { void tc2_subs_ui_init(void); tc2_subs_ui_init(); }   /* English subtitles (src/tc2_subs.c): only a game with a table */
     if (tc2_game.twin) {                                 /* the twin cabinet: which side this is, and online play (src/tc2_link.c) */
         void tc2_link_init(void); const eng_ui_page *tc2_link_page(void);
