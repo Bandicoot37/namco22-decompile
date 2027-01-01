@@ -1,8 +1,9 @@
-# Aliens guns (FirmSpaceGunok firmware)
+# Positional guns
 
-Time Crisis, Time Crisis II and Crisis Zone. USB 04B4:6870, HID gamepad, recoil = output report `02 00|01`.
+Time Crisis, Time Crisis II and Crisis Zone. HID gamepads, recoil = output report `02 00|01`.
+Found automatically: Aliens gun (04B4:6870), Arduino Leonardo / Micro, SparkFun Pro Micro. Others: pick them in **Device**.
 
-Esc menu > **Aliens Gun**: choose Gun 1 / Gun 2 / OFF, calibrate, assign trigger / pedal / coin (defaults: buttons 0 / 1 / 2).
+Esc menu > **Positional Guns**: choose Gun 1 / Gun 2 / OFF, calibrate, assign trigger / pedal / coin (defaults: buttons 0 / 1 / 2).
 If recoil kicks the other gun, set **Recoil device** to "swapped".
 With HID recoil ON, remove the `ghd` lines from OutputHooker.
 
@@ -15,3 +16,5 @@ Linux only, to allow writing the recoil report, in `/etc/udev/rules.d/70-alien-g
     KERNEL=="hidraw*", ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="6870", MODE="0666"
 
 then `sudo udevadm control --reload && sudo udevadm trigger`.
+
+For an Arduino gun on Linux, add the same rule with its own idVendor / idProduct.
